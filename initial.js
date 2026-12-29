@@ -21,7 +21,33 @@ tokenizer.table = function (src) {
   }
 }
 
-marked.use({ tokenizer });
+// A format-patch message can include a diffstat between the separator and diff.
+// Let Marked handle ordinary horizontal rules and fenced examples as usual.
+const patchHeader = /^---[ \t]*\n(?:[ \t].*\n)*\n?diff --git /;
+const defaultHeading = tokenizer.lheading;
+tokenizer.lheading = function (src) {
+  const heading = defaultHeading.call(this, src);
+  // Without a blank line the separator would underline the last paragraph.
+  if (heading?.depth === 2) {
+    const separator = heading.raw.lastIndexOf('\n---');
+    if (separator !== -1 && patchHeader.test(src.slice(separator + 1))) {
+      return;
+    }
+  }
+  return heading;
+};
+
+const gitPatch = {
+  name: 'gitPatch',
+  level: 'block',
+  tokenizer(src) {
+    if (patchHeader.test(src)) {
+      return { type: 'code', raw: src, text: src };
+    }
+  }
+};
+
+marked.use({ tokenizer, extensions: [gitPatch] });
 
 browser.runtime.onMessage.addListener((data) => {
   if (data.command === 'renderMarkdown') {
